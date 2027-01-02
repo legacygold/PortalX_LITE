@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batch pre-approval: whole orders and a compounding chain — PortalX LITE prototype</title><style>:root{--purple:#6d28d9;--purple2:#8b5cf6;--gold:#d4a017;--gold2:#f5c542;--ink:#171321;--paper:#ffffff;--soft:#f4f0fa}
+@media (prefers-color-scheme: dark){:root{--ink:#f2edfa;--paper:#171321;--soft:#241b38}}
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:var(--paper);color:var(--ink);line-height:1.55}
+header{background:linear-gradient(135deg,#2a1650,#6d28d9);color:#fff;padding:28px 18px;border-bottom:6px solid var(--gold)}
+header h1{margin:0 0 8px;font-size:1.7rem}header p{margin:4px 0;max-width:46rem}
+main{max-width:52rem;margin:0 auto;padding:18px}
+.model{background:var(--gold2);color:#171321;border-radius:10px;padding:12px 16px;font-weight:bold;margin:16px 0}
+.rules{background:var(--soft);border-left:6px solid var(--purple);border-radius:8px;padding:12px 16px;margin:16px 0}
+.step{border:2px solid var(--purple2);border-radius:12px;padding:16px;margin:16px 0}
+.step h2{margin-top:0;color:var(--purple);font-size:1.25rem}
+button{background:var(--purple);color:#fff;border:0;border-radius:10px;padding:14px 22px;font-size:1.05rem;cursor:pointer;margin:6px 6px 6px 0;min-height:52px}
+button.gold{background:var(--gold);color:#171321}button.plain{background:var(--paper);color:var(--purple);border:2px solid var(--purple)}
+button:focus{outline:3px solid var(--gold2);outline-offset:2px}
+input,select{font-size:1.05rem;padding:10px;border:2px solid var(--purple2);border-radius:8px;margin:4px 8px 4px 0;background:var(--paper);color:var(--ink)}
+label{display:block;margin:10px 0 2px;font-weight:bold}
+.status{background:var(--soft);border-radius:8px;padding:12px 16px;min-height:3rem}
+.hidden{display:none}.order{background:#171321;color:#f5c542;border-radius:10px;padding:14px 16px;font-size:1.05rem;white-space:pre-line}
+a.card{display:block;border:2px solid var(--purple2);border-radius:12px;padding:18px;margin:14px 0;color:var(--ink);text-decoration:none}
+a.card:hover{border-color:var(--gold)}a.card h2{margin:0 0 6px;color:var(--purple)}
+footer{max-width:52rem;margin:0 auto;padding:18px;color:inherit}
+h2.end{color:var(--purple)}table{border-collapse:collapse}td,th{border:1px solid var(--purple2);padding:8px 12px;text-align:left}</style></head>
+<body><header><h1>Batch pre-approval: whole orders and a compounding chain</h1><p>PortalX LITE — a prototype you can click through and judge.</p><p><a href="index.html" style="color:#f5c542">Back to all four prototypes</a></p></header>
+<main>
+<div class="model">Clickable model. No real wallet. No real funds. Nothing is signed and nothing is sent. Every number is a real-shaped example so the shape can be judged honestly.</div>
+<p>Whole orders, not slices. The opening order and the closing order are created at once, and a whole chain of cycles after them is worked out with compounding and pre-approved in one sitting — calculated for a time frame you choose, on the plain assumption that the market has no major price swing during that time. If the market does swing hard, the watcher speaks up, below.</p>
+<div class="rules"><strong>The rules that hold in every shape:</strong> no pools, ever. Your assets stay in your own wallet. A CycleSet is sealed — a new amount starts a new CycleSet. A closing order is never placed unless it breaks even or profits in the asset the cycle started with. Stopping cancels the CycleSet's orders.</div>
+
+<section class="step" id="s0"><h2>Step 1. Choose the time frame and the profit percents</h2>
+<p>The starting defaults are a sell at <strong>+3% from the reference price</strong> and a buy at <strong>−1% from the reference price</strong>. With those settings, order prices slowly trend upward over the cycles, which is what we hope for. These percents are defaults to test, not settled truth: until there is a decent amount of volume trading in a coordinated way, we may not be able to create the nice, steadily fluctuating market — a spread of about 1 to 3% — that we are aiming for. So the program tests which profit percent settings for ongoing pre-approved orders make the most sense.</p>
+<p>You can customize your own profit percent if you want to be more aggressive, or less. Your own percent applies from the start if you set it before the first cycle. If you set it during setup as your choice for later, it kicks in after the onboarding cycle, and the remaining cycles in the chain use your percent instead of the default.</p>
+<label for="tf">Time frame for this chain</label>
+<select id="tf" onchange="recalc()"><option value="7 days">7 days</option><option value="4 weeks" selected>4 weeks</option><option value="3 months">3 months</option></select>
+<label for="cycles">Cycles in the chain</label>
+<input id="cycles" type="number" min="1" max="12" value="4" oninput="recalc()">
+<label for="sellPct">Sell percent above the reference price (default +3%)</label>
+<input id="sellPct" type="number" step="0.1" value="3" oninput="recalc()">
+<label for="buyPct">Buy percent below the reference price (default −1%)</label>
+<input id="buyPct" type="number" step="0.1" value="1" oninput="recalc()">
+<div id="advPercents" class="hidden">
+<label for="useCustom">After the onboarding cycle, use my own percent for the remaining cycles</label>
+<select id="useCustom" onchange="recalc()"><option value="no" selected>No — keep the defaults for the whole chain</option><option value="yes">Yes — use my own percent after cycle one</option></select>
+<label for="customPct">My own sell percent for the remaining cycles</label>
+<input id="customPct" type="number" step="0.1" value="4" oninput="recalc()">
+</div>
+<p>Expiry is a chosen setting, not something Stellar requires. In this model the approvals expire at the end of the chosen time frame plus a grace period of 7 days. An approval that expires simply can no longer be handed in. In the signed-forms shape below, no reserve was ever held for a waiting approval, so nothing needs freeing when one expires.</p>
+<div class="status" id="expiryLine"></div>
+<p><button onclick="go1()">The settings look right — work out the chain</button></p></section>
+
+<section class="step hidden" id="s1"><h2>Step 2. The compounding chain, worked out in full</h2>
+<p>The chain starts with <strong>100 USDC</strong> in a sealed CycleSet, in the XLM and USDC market, at a reference price of 0.1000 USDC. Each cycle buys whole, then its closing sell is already created beside it. A full cycle grows the USDC by the sell percent, and the next buy sits the buy percent below the last sell price, so the XLM amount grows a little each cycle too. That growth, cycle on cycle, is the compounding.</p>
+<div class="order" id="chainTable"></div>
+<p>The whole chain — every opening order and every closing order — is pre-approved in this one sitting. Each approval works once, in its numbered order, and nothing outside the chain was approved.</p>
+<p><strong>The favored shape, offered as a suggestion for Debi to judge: signed forms.</strong> In this shape, approving the batch means signing each future order's transaction in advance, in this one sitting. Each signed form is a complete order transaction — exact market, amount, price, and its numbered place in the account's sequence — already carrying your signature. The signed forms then wait off-chain, held by the bot backend on your own laptop. When an order's turn comes, the backend hands in that exact signed form, and the network accepts it because your signature is already on it. Whoever hands a form in cannot change a single number, because your signature covers every number on it: a changed number is a different form, and the signature no longer fits. Each form works once, at its numbered turn, and no helper holds a key of yours — a helper can only hand in forms you already signed, and nothing else. Because the forms wait off-chain and nothing is placed on the account for them, <strong>no reserve is held for a waiting approval</strong>, however long the chain is.</p>
+<p><strong>Canceling a batch of signed forms.</strong> Each form carries its sequence number. To cancel the whole batch — which is what any edit does, under the rule in Step 4 — you sign one small transaction that moves the account's sequence number past the end of the old batch. Every old form is then unusable, because its number is now behind the account, and nothing needs to be removed from the account, because nothing was added to it. A new batch is calculated from what actually happened and signed fresh.</p>
+<p><strong>The alternative shape, named plainly: signer entries.</strong> Instead of signed forms waiting off-chain, each approved order can be placed on the trading account itself as a pre-authorized transaction signer entry, holding a fingerprint, called a hash, of that exact order transaction. Anyone can later hand in the transaction that matches the fingerprint, and the account itself approves it. The trade is reserve: each signer entry counts as a subentry and holds 0.5 XLM, freed when the entry is used or removed, and that held total caps how long a chain can be. The signed-forms shape holds no such reserve and has no such cap, which is why it is favored here — but the choice between the two shapes is Debi's to judge, and the review screen shows the reserve picture for whichever shape is chosen before you approve.</p>
+<p><strong>An early closing order is safe on price, and waits on amount.</strong> A closing order's price is deliberately away from the market, so when its turn comes and it is handed in, it simply rests on the book and waits. A limit order cannot fill worse than its stated price, so handing it in early cannot make it fill badly. The one edge is amount, not price: the closing order can only be placed once the opening order has filled enough to cover what it sells. If the opening order has filled only in part, the closing form waits until the fill covers it, and the backend checks the live order state before handing any form in.</p>
+<p><button onclick="go2()">Continue</button></p></section>
+
+<section class="step hidden" id="s2"><h2>Step 3. The orders rest, and the Dashboard is the daily habit</h2>
+<p>The first cycle's orders rest on the Stellar DEX at the approved prices. Resting orders work while nobody is awake.</p>
+<p>Users are encouraged to look at their Dashboard, and their Order and CycleSet data, every day, so they can see whether the price is trending away from where they want it and choose to edit an order if it is. Editing is not canceling, and editing does not stop the CycleSet. The program keeps track of all the complicated math, so the person only ever judges prices and amounts in plain words.</p>
+<div class="rules"><strong>An education point, stated plainly:</strong> if the education is done correctly, nobody should ever achieve losses even if their trades sit stale. The amount they are holding in orders never decreases. The USDC value of the non-stablecoin asset could drop while it sits, but the amount of that asset cannot drop while it is just sitting in an order.</div>
+<p><button class="gold" onclick="partial()">Show a partial fill</button><button onclick="go3()">No fill yet — continue</button></p></section>
+
+<section class="step hidden" id="s3"><h2>Step 4. A partial fill, and the Edit button</h2>
+<div class="status" id="partialLine">Press “Show a partial fill” in Step 3, or read the example here: the cycle-one closing sell of 1,000 XLM at 0.1030 USDC fills in part — 400 XLM sell, bringing in 41.20 USDC — and 600 XLM remain resting in the order.</div>
+<p>A partial fill is handled by a manual override: an <strong>Edit</strong> function, like the one Lobstr has, instead of Cancel. To preserve the active CycleSet, only the price can be changed. The amount of assets remaining can never be changed by an edit.</p>
+<div class="order" id="editBox">Order: sell XLM for USDC
+Filled so far: 400 XLM at 0.1030 USDC = 41.20 USDC received
+Amount remaining in the order: 600 XLM — this never changes in an edit
+Break-even line: the cycle started at 0.1000 USDC, so an edited price below 0.1000 is refused</div>
+<label for="newPrice">New price for the remaining 600 XLM (USDC)</label>
+<input id="newPrice" type="number" step="0.0001" value="0.1015">
+<p><button class="gold" onclick="doEdit()">Edit the price</button></p>
+<div class="status" id="editLine">No edit yet. Try a price at or above 0.1000, and then try one below it, and see what the program says each time.</div>
+<p>The rule for edits, in Debi's own words: <strong>“Any edit results in cancelling the whole batch and re-creating a new one.”</strong> So the flow is plain. The person edits the price, and signs that edit at the moment they make it. The whole remaining batch is then canceled: in the signed-forms shape, one small signed transaction moves the account's sequence past the end of the old batch, and every signed form still waiting in that batch becomes unusable — no reserve was held for them, so nothing needs freeing. Then a new batch is calculated and created from what actually happened — in this example, 41.20 USDC already received, and 600 XLM still resting at the edited price — under the same closing rule, break-even or profit in USDC, the asset the cycle started with. The person signs that new batch in one sitting, exactly like Step 2. The CycleSet itself is never canceled by an edit, and the amount remaining never changes: only the price changed, and only the batch was rebuilt around it. The reserve for the edited order itself does not change either: it is the same resting order at a new price, still holding 0.5 XLM.</p>
+<p><button onclick="go4()">Continue</button></p></section>
+
+<section class="step hidden" id="s4"><h2>Step 5. Optional stacking: sub-orders under a parent</h2>
+<p>This part is advanced, and it appears only for a user whose mode asks for advanced features. If we want to get fancy, a partially filled order can be stacked: the remaining amount is split into multiple sub-orders under the same parent order. This is where slices come back in — a stacked order becomes slices, and each sub-order needs its own projected batch of perpetual pre-approvals, worked out for that sub-order alone.</p>
+<label for="stackN">Split the remaining 600 XLM into this many sub-orders</label>
+<input id="stackN" type="number" min="1" max="4" value="2" oninput="stackCalc()">
+<div class="status" id="stackLine"></div>
+<p>Each sub-order is a resting order of its own, so each one holds its own 0.5 XLM of reserve while it rests. In the signed-forms shape, each sub-order's own chain of signed forms waits off-chain and holds no reserve per approval, so the reserve grows only by the resting sub-orders themselves. In the signer-entry alternative, each sub-order's chain would also hold 0.5 XLM per approval. Either way, the review screen shows the full count before anything is approved. Nothing about the parent CycleSet changes: it stays sealed, and the sub-orders together always add up to the amount remaining — never more.</p>
+<p><button onclick="go5()">Continue</button></p></section>
+
+<section class="step hidden" id="s5"><h2>Step 6. The watcher and a major shift</h2>
+<p>The watcher watches the market only. It never sees positions and it never holds a key, and every alert it gives is a public fact anyone can check. In this model the agreed band is 5%: if the market price moves more than 5% away from the chain's reference price, or the trend clearly flips, the watcher alerts the user to check whether they want to change the price of the current orders.</p>
+<p>An order that sits unfilled for a long time is not a problem in this design. It is positioned-for-profit: it rests at a price chosen to profit, and the amount held in it never decreases while it waits. The bot also watches for exactly that case and sends a plain alert when an order has not filled for a prolonged period, so the user can look at their Dashboard and decide for themselves. That alert involves no signing at all — it is only a message. Signing begins only if the user chooses to edit, and an edit cancels the whole batch and re-creates a new one, as Step 4 says.</p>
+<p><button class="gold" onclick="shift()">Show a major-shift alert</button></p>
+<div class="status" id="shiftLine">No alert yet.</div>
+<p>If the user says yes, they edit the current orders to a new price worked out from the current market under the same profit and break-even rules — and because any edit cancels the whole batch and re-creates a new one, a fresh batch of perpetual pre-approved orders is calculated and placed from what actually happened. If the user says no, the resting orders and the approved chain carry on exactly as they are. The watcher changes nothing by itself, ever.</p>
+<p><button onclick="go6()">Continue</button></p></section>
+
+<section class="step hidden" id="s6"><h2>Step 7. Modes, stopping, and the end of the chain</h2>
+<p>User modes decide what a person is offered. In the simple mode, which is the default, the person sees whole orders, the chain, the Dashboard, and the Edit button — nothing more. Advanced features, stacking among them, are offered only when the user's mode asks for them. Notices about partial fills, so the person can choose to edit the batch pre-approvals, are also sent only when the user's mode asks for those notices.</p>
+<p><label for="mode">Try a mode</label><select id="mode" onchange="modeSet()"><option value="simple" selected>Simple mode — the default</option><option value="advanced">Advanced mode — stacking and partial-fill notices offered</option></select></p>
+<div class="status" id="modeLine"></div>
+<p>Stopping a CycleSet cancels its orders, as in every shape. When the chain reaches its end, or its approvals pass their chosen expiry, a fresh chain needs a fresh approval — that fresh look is part of the design.</p>
+<p><button class="gold" onclick="go6()">Finish the walk-through</button></p></section>
+
+<section class="step"><h2>Where this stands</h2><div class="status" id="final">Work through the steps above, then read the plain summary below.</div></section>
+<h2 class="end">What this shape gives</h2><p>You approve one compounding chain of whole orders, once, for a time frame you choose, and the orders then rest and fill inside exactly that approval. Prices can be edited by hand without canceling the CycleSet, partial fills keep their remaining amount whole, and a major market shift reaches you as an alert with a choice, never as a surprise change.</p>
+<h2 class="end">What it cannot do</h2><p>It cannot run forever on one approval. A chain ends, its approvals expire at the chosen date, and any edit cancels the whole batch and re-creates a new one, so a fresh batch approval follows an edit. It also cannot promise the market will fluctuate in the steady 1 to 3% band we hope for — that is what the percent testing is for.</p>
+<h2 class="end">What would still need proving before real use</h2><p>The whole-order chain and the edit-and-re-approve path need a model proof on the test network before anyone promises them to users: a chain handed in order by order, a partial fill, an edit at a new price with the remaining amount unchanged, and the fresh batch that follows it, read back end to end. Stacking needs the same proof for one parent order with two sub-orders.</p>
+<h2 class="end">Reserve and fees, in plain numbers</h2>
+<div class="status" id="reserveLine"></div>
+<table><tr><th>Item</th><th>Amount</th></tr>
+<tr><td>Trading account itself</td><td>1 XLM, held, not spent</td></tr>
+<tr><td>USDC trustline</td><td>0.5 XLM, held</td></tr>
+<tr><td>Each resting order</td><td>0.5 XLM, held, freed when the order fills or is canceled</td></tr>
+<tr><td>Each waiting approval, signed-forms shape</td><td>0 XLM — signed forms wait off-chain, so no reserve is held for them</td></tr>
+<tr><td>Each waiting approval, signer-entry alternative</td><td>0.5 XLM, held for its approval entry, freed when it is used or removed</td></tr>
+<tr><td>Network fee per order handed in</td><td>about 0.00001 XLM; fee help can carry it</td></tr>
+<tr><td>Funds at work in this example</td><td>100 USDC, sealed in the CycleSet</td></tr></table>
+<p>In the signed-forms shape, the total held reserve is 2 XLM — 1 for the account, 0.5 for the trustline, and 0.5 for the one resting order — and it stays 2 XLM however long the chain is, because waiting signed forms hold no reserve. There is no reserve cap on chain length in that shape. In the signer-entry alternative, every added cycle adds two approvals at 0.5 XLM each, and that count is the chain-length cap. Either way, the review screen shows the total before approval, and a sponsor can carry the held reserve as its own separate promise, so the person's own XLM is not the one held.</p>
+</main><footer><p>PortalX LITE prototype. Offered for Debi to judge. Nothing here is live, and nothing becomes live without her permission.</p></footer>
+<script>
+function fmt(n,d){return n.toFixed(d);}
+function show(n){var i;for(i=0;i<=6;i++){var el=document.getElementById('s'+i);if(el){el.classList.toggle('hidden',i>n);}}var f=document.getElementById('final');if(f&&n>=6){f.textContent='You walked the whole shape. The summary below says plainly what it gives, what it cannot do, and what still needs proving.';}var t=document.getElementById('s'+n);if(t){window.scrollTo(0,t.offsetTop);}}
+function go1(){show(1);}function go2(){show(2);}function go3(){show(3);}function go4(){show(4);}function go5(){show(5);}function go6(){show(6);}
+function chain(){
+ var sell=parseFloat(document.getElementById('sellPct').value)||3;
+ var buy=parseFloat(document.getElementById('buyPct').value)||1;
+ var useC=document.getElementById('useCustom').value==='yes';
+ var cust=parseFloat(document.getElementById('customPct').value)||sell;
+ var n=Math.max(1,Math.min(12,parseInt(document.getElementById('cycles').value)||4));
+ var usdc=100,price=0.1000,rows=[],i,sp,amt,sellPrice,out;
+ for(i=1;i<=n;i++){sp=(useC&&i>1)?cust:sell;amt=usdc/price;sellPrice=price*(1+sp/100);out=amt*sellPrice;
+  rows.push('Cycle '+i+': buy '+fmt(amt,2)+' XLM at '+fmt(price,5)+' USDC, costing '+fmt(usdc,2)+' USDC. Closing sell at '+fmt(sellPrice,5)+' USDC returns '+fmt(out,2)+' USDC if it fills in full.');
+  usdc=out;price=sellPrice*(1-buy/100);}
+ return {rows:rows,approvals:n*2,endUsdc:usdc};
+}
+function recalc(){
+ var c=chain();
+ document.getElementById('chainTable').textContent=c.rows.join('\n');
+ var tf=document.getElementById('tf').value;
+ document.getElementById('expiryLine').textContent='Chosen time frame: '+tf+'. Approvals expire at the end of the '+tf+' plus a grace period of 7 days. Expiry is our chosen setting, not a Stellar requirement.';
+ document.getElementById('reserveLine').textContent='Reserve in the signed-forms shape: account 1 XLM + USDC trustline 0.5 XLM + one resting order 0.5 XLM = 2.0 XLM held in total, held and not spent, and the '+c.approvals+' waiting signed forms hold no reserve, so the total stays 2 XLM however long the chain is. In the signer-entry alternative those '+c.approvals+' approvals would hold '+fmt(c.approvals*0.5,1)+' XLM more. The chain as set ends at about '+fmt(c.endUsdc,2)+' USDC if every cycle fills in full.';
+ stackCalc();
+}
+function partial(){show(3);document.getElementById('partialLine').textContent='A partial fill just happened in the model: the cycle-one closing sell of 1,000 XLM at 0.1030 USDC filled 400 XLM, bringing in 41.20 USDC, and 600 XLM remain resting in the order. The amount remaining is 600 XLM, and an edit may change only its price.';}
+function doEdit(){
+ var p=parseFloat(document.getElementById('newPrice').value);
+ var el=document.getElementById('editLine');
+ if(isNaN(p)){el.textContent='Type a price first.';return;}
+ if(p<0.1000){el.textContent='Refused. 600 XLM at '+fmt(p,4)+' USDC would close this part below break-even in USDC, the asset the cycle started with, so the program will not place it. The order keeps resting at 0.1030 USDC.';return;}
+ el.textContent='Edit placed in the model: the remaining 600 XLM now rest at '+fmt(p,4)+' USDC, and the amount remaining is still exactly 600 XLM. If the edited order fills in full it brings in '+fmt(600*p,2)+' USDC, for a cycle total of '+fmt(41.20+600*p,2)+' USDC against the 100 USDC the cycle started with. And under the rule — any edit results in cancelling the whole batch and re-creating a new one — the whole remaining batch was canceled here: the account sequence was moved past the old batch, so every waiting signed form in it is unusable, and no reserve was held for them. A new batch, calculated from what actually happened (41.20 USDC received, 600 XLM remaining at the new price), is now shown for one fresh signing, in one sitting. The CycleSet itself was not canceled.';
+}
+function stackCalc(){
+ var el=document.getElementById('stackLine');if(!el){return;}
+ var n=Math.max(1,Math.min(4,parseInt(document.getElementById('stackN').value)||2));
+ var each=600/n;var extraOrders=n*0.5;
+ el.textContent='Stacking in the model: the remaining 600 XLM split into '+n+' sub-orders of '+fmt(each,2)+' XLM each, under the one parent. Sub-orders together: 600 XLM, exactly the amount remaining. Extra reserve: the '+n+' resting sub-orders hold '+fmt(extraOrders,1)+' XLM. In the signed-forms shape each sub-order\u2019s projected chain of signed forms holds no reserve per approval; in the signer-entry alternative, 4 approvals per sub-order would hold '+fmt(n*4*0.5,1)+' XLM more. The full count is shown before approval.';
+}
+function shift(){document.getElementById('shiftLine').textContent='Watcher alert, in the model: the market price has moved more than 5% away from this chain\u2019s reference price of 0.1000 USDC. Nothing has been changed. Do you want new prices worked out from the current market, under the same profit and break-even rules, with a new batch of pre-approved orders? Answering yes starts an edit and a fresh batch. Answering no leaves every resting order and the approved chain exactly as they are.';}
+function modeSet(){
+ var m=document.getElementById('mode').value;
+ var adv=document.getElementById('advPercents');
+ if(m==='advanced'){adv.classList.remove('hidden');document.getElementById('modeLine').textContent='Advanced mode: your own percent for the remaining cycles can be set in Step 1, stacking is offered in Step 5, and partial-fill notices are on, so a partial fill reaches you with the chance to edit.';}
+ else{adv.classList.add('hidden');document.getElementById('modeLine').textContent='Simple mode: defaults run the whole chain, stacking is not offered, and partial-fill notices are off. The Dashboard and the Edit button are still there whenever you want them.';}
+ recalc();
+}
+modeSet();recalc();stackCalc();
+</script></body></html>
